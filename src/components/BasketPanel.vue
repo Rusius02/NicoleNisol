@@ -2,7 +2,7 @@
     <v-card>
       <v-card-title>Panier</v-card-title>
       <v-list>
-        <v-list-item style="" v-for="(item, title) in uniqueItems" :key="title">
+        <v-list-item v-for="item in uniqueItems" :key="item.id">
 
         <v-list-item-content>
                   <!-- Avatar avec l'image du livre -->
@@ -10,14 +10,12 @@
           <v-img style="max-height: 250px;" :src="item.imageUrl" alt="Image du livre" />
         </v-list-item-avatar>
           <v-list-item-title>
-            {{ title }} ({{ item.count }} fois)
+            {{ item.title }} ({{ item.count }} fois)
           </v-list-item-title>
         </v-list-item-content>
 
         <v-list-item-action>
-          <v-btn icon @click="removeItem(item.title)">
-            <v-icon>mdi-delete</v-icon>
-          </v-btn>
+          <v-btn icon="mdi-delete-outline" aria-label="Retirer du panier" @click="removeItem(item.id)"></v-btn>
         </v-list-item-action>
       </v-list-item>
 
@@ -39,26 +37,22 @@
       }),
       uniqueItems() {
         const grouped = groupBasketItems(this.basketItems);
-        return grouped.reduce((map, item) => {
-          map[item.title] = {
-            count: item.quantity,
-            totalPrice: item.totalPrice,
-            imageUrl: item.coverImagePath,
-            description: item.description
-          };
-          return map;
-        }, {});
+        return grouped.map(item => ({
+          id: item.id,
+          title: item.title,
+          count: item.quantity,
+          totalPrice: item.totalPrice,
+          imageUrl: item.coverImagePath,
+          description: item.description
+        }));
       },
     },
     methods: {
       ...mapMutations({
         removeFromBasketMutation: 'removeFromBasket' 
       }),
-      removeItem(title) {
-        const index = this.basketItems.findIndex(item => item.title === title);
-        if (index !== -1) {
-          this.removeFromBasketMutation(index);
-        }
+      removeItem(id) {
+        this.removeFromBasketMutation(id);
       },
       validateBasket() {
       this.$router.push('/checkout'); 

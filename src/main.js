@@ -21,6 +21,7 @@ import AdminPage from '@/components/Admin.vue';
 import WorkshopPage from '@/components/Workshop.vue'; 
 import ConfirmationPage from './pages/ConfirmationPage.vue';
 import CGU from './pages/CGU.vue';
+import AccountPage from './pages/AccountPage.vue';
 import authService from './services/authService';
 
 // Vuetify
@@ -37,16 +38,35 @@ const routes = [
   { path: '/about', component: APropos },
   { path: '/shop', component: ShopView },
   { path: '/contact', component: ContactPage },
-  { path: '/checkout', component: CheckoutPage },
+  {
+    path: '/checkout',
+    component: CheckoutPage,
+    beforeEnter: async (to) => {
+      try {
+        const user = await authService.getCurrentUser();
+        const freshUser = user ? await authService.refreshCurrentUser() : null;
+        if (!freshUser || !freshUser.emailVerified) {
+          return { path: '/account', query: { redirect: to.fullPath } };
+        }
+        return true;
+      } catch (error) {
+        console.error('Impossible de vérifier le compte avant le paiement :', error);
+        return { path: '/account', query: { redirect: to.fullPath } };
+      }
+    }
+  },
+  { path: '/account', component: AccountPage },
   {
     path: '/admin',
     component: AdminPage,
-    beforeEnter: async () => {
+    beforeEnter: async (to) => {
       try {
-        return await authService.isAdmin() ? true : { path: '/' };
+        return await authService.isAdmin()
+          ? true
+          : { path: '/account', query: { redirect: to.fullPath } };
       } catch (error) {
         console.error('Impossible de vérifier les droits administrateur :', error);
-        return { path: '/' };
+        return { path: '/account', query: { redirect: to.fullPath } };
       }
     }
   },

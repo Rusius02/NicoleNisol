@@ -6,13 +6,20 @@
       </header>
       <v-container>
       <v-row>
-        <v-col v-for="(item, title) in uniqueItems" :key="title" cols="12" md="6" lg="4">
+        <v-col v-if="uniqueItems.length === 0" cols="12">
+          <div class="empty-basket">
+            <v-icon size="36">mdi-basket-outline</v-icon>
+            <p>{{ $t('account.empty_basket') }}</p>
+            <v-btn color="primary" to="/shop">{{ $t('shop') }}</v-btn>
+          </div>
+        </v-col>
+        <v-col v-for="item in uniqueItems" :key="item.id" cols="12" md="6" lg="4">
           <v-card class="book-card basket-book-card" elevation="0">
             <div class="card-content">
               <v-img class="book-image" :src="item.imageUrl" alt="Book Cover"></v-img>
               <div class="card-details">
                 <v-card-title class="basket-book-title">
-                  {{ title }} ({{ item.count }}x)
+                  {{ item.title }} ({{ item.count }}x)
                 </v-card-title>
                 <v-card-text>
                   {{ item.description }}
@@ -22,6 +29,17 @@
                 </v-card-text>
               </div>
             </div>
+            <v-card-actions class="basket-card-actions">
+              <v-btn
+                color="primary"
+                variant="text"
+                :aria-label="`${$t('account.remove_from_basket')} ${item.title}`"
+                @click="removeItem(item.id)"
+              >
+                <v-icon start>mdi-delete-outline</v-icon>
+                {{ $t('account.remove_from_basket') }}
+              </v-btn>
+            </v-card-actions>
           </v-card>
         </v-col>
       </v-row>
@@ -36,36 +54,38 @@
   </template>
   
   <script>
-  import { mapState } from 'vuex';
+  import { mapMutations, mapState } from 'vuex';
   import { groupBasketItems } from '@/utils/basketHelper.js';
   
   export default {
-    methods: {
-      goToAddress() {
-        this.$router.push('/address');
-      },
-    },
     computed: {
       ...mapState({
         basketItems: state => state.basket.items 
       }),
       uniqueItems() {
         const grouped = groupBasketItems(this.basketItems);
-        return grouped.reduce((map, item) => {
-          map[item.title] = {
-            count: item.quantity,
-            totalPrice: item.totalPrice,
-            imageUrl: item.coverImagePath,
-            description: item.description
-          };
-          return map;
-        }, {});
+        return grouped.map(item => ({
+          id: item.id,
+          title: item.title,
+          count: item.quantity,
+          totalPrice: item.totalPrice,
+          imageUrl: item.coverImagePath,
+          description: item.description
+        }));
       },
       totalPrice() {
         return Object.values(this.uniqueItems)
           .reduce((sum, item) => sum + item.totalPrice, 0);
       }
     },
+    methods: {
+      ...mapMutations({
+        removeFromBasketMutation: 'removeFromBasket'
+      }),
+      removeItem(id) {
+        this.removeFromBasketMutation(id);
+      }
+    }
   };
   </script>
   
@@ -73,6 +93,25 @@
 .basket-summary {
   min-height: 60vh;
   padding: 1rem 0 4rem;
+}
+
+.empty-basket {
+  display: grid;
+  min-height: 220px;
+  place-content: center;
+  justify-items: center;
+  gap: 0.8rem;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.empty-basket p {
+  margin: 0;
+}
+
+.basket-card-actions {
+  justify-content: flex-end;
+  padding: 0 1rem 1rem;
 }
 
 .book-card {

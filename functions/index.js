@@ -8,6 +8,7 @@ const Stripe = require('stripe');
 initializeApp();
 
 const REGION = 'europe-west1';
+const SHIPPING_COUNTRIES = new Set(['BE', 'FR']);
 const db = getFirestore();
 const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 const stripeWebhookSecret = defineSecret('STRIPE_WEBHOOK_SECRET');
@@ -28,9 +29,21 @@ function requireAdmin(request) {
   return uid;
 }
 
+function requireVerifiedUser(request) {
+  const uid = requireUser(request);
+  if (request.auth.token.email_verified !== true) {
+    throw new HttpsError('failed-precondition', 'Vérifiez votre adresse e-mail avant de payer.');
+  }
+  return uid;
+}
+
 function getShippingAmount(address) {
   if (!address || typeof address.country !== 'string' || typeof address.postalCode !== 'string') {
     throw new HttpsError('invalid-argument', 'Adresse de livraison invalide.');
+  }
+  const country = address.country.toUpperCase();
+  if (!SHIPPING_COUNTRIES.has(country)) {
+    throw new HttpsError('failed-precondition', 'La livraison est disponible uniquement en Belgique et en France.');
   }
 
   let rates;
@@ -40,11 +53,40 @@ function getShippingAmount(address) {
     throw new HttpsError('failed-precondition', 'La configuration des frais de port est invalide.');
   }
 
-  const amount = rates[address.country.toUpperCase()];
+  const amount = rates[country];
   if (!Number.isInteger(amount) || amount < 0) {
     throw new HttpsError('failed-precondition', `Aucun tarif de livraison configuré pour ${address.country}.`);
   }
   return amount;
+}
+
+function validateShippingAddress(shipping) {
+  const requiredFields = ['fullName', 'addressLine1', 'city', 'postalCode', 'country', 'phoneNumber'];
+  if (!shipping || requiredFields.some((field) => (
+    typeof shipping[field] !== 'string' || !shipping[field].trim()
+  ))) {
+    throw new HttpsError('invalid-argument', 'Les informations de livraison sont incomplètes.');
+  }
+
+  const normalized = {
+    fullName: shipping.fullName.trim(),
+    addressLine1: shipping.addressLine1.trim(),
+    addressLine2: typeof shipping.addressLine2 === 'string' ? shipping.addressLine2.trim() : '',
+    city: shipping.city.trim(),
+    postalCode: shipping.postalCode.trim(),
+    country: shipping.country.trim().toUpperCase(),
+    phoneNumber: shipping.phoneNumber.trim(),
+  };
+  if (Object.values(normalized).some((value) => value.length > 200)) {
+    throw new HttpsError('invalid-argument', 'Une information de livraison est trop longue.');
+  }
+  if (
+    (normalized.country === 'BE' && !/^\d{4}$/.test(normalized.postalCode))
+    || (normalized.country === 'FR' && !/^\d{5}$/.test(normalized.postalCode))
+  ) {
+    throw new HttpsError('invalid-argument', 'Le code postal ne correspond pas au pays sélectionné.');
+  }
+  return normalized;
 }
 
 function stripeClient() {
@@ -60,8 +102,13 @@ exports.createPaymentIntent = onCall({
   enforceAppCheck: true,
   secrets: [stripeSecretKey],
 }, async (request) => {
-  const uid = requireUser(request);
-  const { books, shipping } = request.data || {};
+  const uid = requireVerifiedUser(request);
+  const { books } = request.data || {};
+  const shipping = validateShippingAddress(request.data && request.data.shipping);
+  const customerEmail = request.auth.token.email;
+  if (typeof customerEmail !== 'string' || !customerEmail) {
+    throw new HttpsError('failed-precondition', 'Votre compte doit avoir une adresse e-mail valide.');
+  }
   if (!Array.isArray(books) || books.length === 0 || books.length > 50) {
     throw new HttpsError('invalid-argument', 'Le panier est vide ou invalide.');
   }
@@ -100,11 +147,25 @@ exports.createPaymentIntent = onCall({
     amount,
     currency: 'eur',
     automatic_payment_methods: { enabled: true },
+    receipt_email: customerEmail,
+    shipping: {
+      name: shipping.fullName,
+      phone: shipping.phoneNumber,
+      address: {
+        line1: shipping.addressLine1,
+        line2: shipping.addressLine2 || undefined,
+        city: shipping.city,
+        postal_code: shipping.postalCode,
+        country: shipping.country,
+      },
+    },
+    description: 'Commande de livres — Nicole Nisol',
     metadata: { orderId: orderRef.id, userId: uid },
   });
 
   await orderRef.set({
     userId: uid,
+    customerEmail,
     books: orderLines,
     shipping,
     shippingAmount,
@@ -136,18 +197,43 @@ exports.stripeWebhook = onRequest({
 
   const paymentIntent = event.data.object;
   const orderId = paymentIntent.metadata && paymentIntent.metadata.orderId;
-  if (orderId && event.type === 'payment_intent.succeeded') {
-    await db.collection('orders').doc(orderId).update({
-      paymentStatus: 'paid',
-      paidAt: FieldValue.serverTimestamp(),
-    });
-  } else if (orderId && event.type === 'payment_intent.payment_failed') {
-    await db.collection('orders').doc(orderId).update({
-      paymentStatus: 'failed',
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+  const isPaymentUpdate = event.type === 'payment_intent.succeeded'
+    || event.type === 'payment_intent.payment_failed';
+  if (!isPaymentUpdate || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(orderId)) {
+    response.json({ received: true });
+    return;
   }
 
+  const orderRef = db.collection('orders').doc(orderId);
+  const eventRef = db.collection('stripeWebhookEvents').doc(event.id);
+  await db.runTransaction(async (transaction) => {
+    const [processedEvent, orderSnapshot] = await Promise.all([
+      transaction.get(eventRef),
+      transaction.get(orderRef),
+    ]);
+    if (processedEvent.exists) return;
+    if (!orderSnapshot.exists) throw new Error(`Commande Stripe introuvable : ${orderId}`);
+    if (orderSnapshot.data().stripePaymentIntentId !== paymentIntent.id) {
+      throw new Error(`Le paiement Stripe ne correspond pas à la commande : ${orderId}`);
+    }
+
+    const alreadyPaid = orderSnapshot.data().paymentStatus === 'paid';
+    if (event.type === 'payment_intent.succeeded') {
+      transaction.update(orderRef, {
+        paymentStatus: 'paid',
+        paidAt: FieldValue.serverTimestamp(),
+      });
+    } else if (!alreadyPaid) {
+      transaction.update(orderRef, {
+        paymentStatus: 'failed',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    transaction.create(eventRef, {
+      type: event.type,
+      processedAt: FieldValue.serverTimestamp(),
+    });
+  });
   response.json({ received: true });
 });
 

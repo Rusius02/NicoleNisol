@@ -22,11 +22,12 @@
         <v-card-text class="book-description">{{ description }}</v-card-text>
         <div class="book-purchase">
           <p class="book-price">{{ price }} <span>€</span></p>
-          <v-btn class="buy-button" color="primary" @click="addToBasket">
+          <v-btn class="buy-button" color="primary" :disabled="!id" @click="addToBasket">
             {{ $t('add_to_basket') }}
-            <v-icon end>mdi-arrow-up-right</v-icon>
+            <v-icon end>mdi-basket-plus-outline</v-icon>
           </v-btn>
         </div>
+        <p v-if="addedToBasket" class="added-message" role="status">{{ $t('account.added_to_basket') }}</p>
       </div>
     </v-card>
   </article>
@@ -36,6 +37,7 @@
 export default {
   name: 'BookItem',
   props: {
+    id: String,
     title: String,
     description: String,
     coverImagePath: String,
@@ -50,16 +52,24 @@ export default {
   },
   data() {
     return {
-      defaultFallbackImage: 'https://placehold.co/480x720/eee8f1/684f70?text=Nicole+Nisol'
+      defaultFallbackImage: 'https://placehold.co/480x720/eee8f1/684f70?text=Nicole+Nisol',
+      addedToBasket: false,
     };
   },
   methods: {
     addToBasket() {
-      if (this.linkBuy) {
-        window.open(this.linkBuy, '_blank', 'noopener,noreferrer');
-      } else {
-        console.error("Le lien d'achat (linkBuy) n'est pas défini.");
-      }
+      this.$store.commit('addToBasket', {
+        id: this.id,
+        title: this.title,
+        description: this.description,
+        coverImagePath: this.coverImagePath,
+        price: Number(this.price),
+        priceIDFromStripe: this.priceIDFromStripe || this.id,
+      });
+      this.addedToBasket = true;
+      window.setTimeout(() => {
+        this.addedToBasket = false;
+      }, 1800);
     }
   }
 };
@@ -173,6 +183,13 @@ export default {
 .buy-button {
   border-radius: 999px;
   font-size: 0.82rem;
+}
+
+.added-message {
+  margin: 0.6rem 0 0;
+  color: var(--color-sage);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 @media (max-width: 480px) {

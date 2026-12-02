@@ -13,8 +13,8 @@ const store = createStore({
       state.basket.items.push(item);
     },
     // Mutation to remove an item from the basket
-    removeFromBasket(state, index) {
-      state.basket.items.splice(index, 1);
+    removeFromBasket(state, bookId) {
+      state.basket.items = state.basket.items.filter(item => item.id !== bookId);
     }
     // Add more mutations as needed
   },

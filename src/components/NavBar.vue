@@ -28,6 +28,14 @@
           {{ link.label }}
         </router-link>
 
+        <router-link class="site-nav__link account-nav-link" to="/account" @click="closeMenu">
+          <v-icon size="18">mdi-account-circle-outline</v-icon>
+          {{ username || $t('account.label') }}
+        </router-link>
+        <button v-if="isLoggedIn" class="sign-out-link" type="button" @click="logout">
+          {{ $t('account.sign_out') }}
+        </button>
+
         <label class="language-control">
           <span class="visually-hidden">Langue</span>
           <select :value="currentLocale" aria-label="Langue" @change="setLanguage($event.target.value)">
@@ -104,7 +112,7 @@ export default {
     },
     updateAuthenticationStatus(user) {
       this.isLoggedIn = Boolean(user);
-      this.username = user ? (user.displayName || user.email || '') : '';
+      this.username = user ? (user.displayName || '') : '';
     }
   },
   mounted() {
@@ -216,6 +224,25 @@ export default {
 
 .site-nav__link:hover,
 .site-nav__link.is-active {
+  color: var(--color-plum-dark);
+}
+
+.account-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sign-out-link {
+  padding: 0.5rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.sign-out-link:hover {
   color: var(--color-plum-dark);
 }
 

@@ -14,7 +14,14 @@
       <template #item="{ value }">
         <div v-if="value === 1" class="step-content">
           <BasketPage />
-          <v-btn class="checkout-action" color="primary" @click="nextStep">Suivant</v-btn>
+          <v-btn
+            class="checkout-action"
+            color="primary"
+            :disabled="basketItems.length === 0"
+            @click="nextStep"
+          >
+            Suivant
+          </v-btn>
         </div>
 
         <div v-else-if="value === 2" class="step-content">
@@ -22,6 +29,10 @@
         </div>
 
         <div v-else class="step-content">
+          <div v-if="paymentInitializing" class="payment-initializing" role="status">
+            <v-progress-circular indeterminate color="primary" />
+            <span>Préparation du paiement sécurisé...</span>
+          </div>
           <StripeCardForm
             v-if="stripe && elements && clientSecret"
             :stripe="stripe"
@@ -63,6 +74,7 @@ export default {
       elements: null,
       cardElement: null,
       paymentError: null,
+      paymentInitializing: false,
       publishableKey: import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY,
       shippingInfos: null,
       clientSecret: null
@@ -95,9 +107,12 @@ export default {
     async step(newStep) {
       if (newStep === 3 && !this.clientSecret) {
         this.paymentError = null;
+        this.paymentInitializing = true;
         try {
           const user = await authService.getCurrentUser();
-          if (!user) throw new Error('Vous devez vous connecter avant de payer.');
+          if (!user || !user.emailVerified) {
+            throw new Error('Un compte avec une adresse e-mail vérifiée est requis pour payer.');
+          }
           if (!this.publishableKey) throw new Error('La clé publique Stripe n’est pas configurée.');
           const expectedStripePrefix = import.meta.env.MODE === 'production' ? 'pk_live_' : 'pk_test_';
           if (!this.publishableKey.startsWith(expectedStripePrefix)) {
@@ -124,6 +139,8 @@ export default {
           this.elements = this.stripe.elements({ clientSecret: this.clientSecret });
         } catch (error) {
           this.paymentError = error.message || 'Impossible de préparer le paiement.';
+        } finally {
+          this.paymentInitializing = false;
         }
       }
     }
@@ -152,6 +169,15 @@ export default {
 
 .step-content {
   padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.payment-initializing {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  padding: 2rem 1rem;
+  color: var(--color-muted);
 }
 
 .checkout-action {

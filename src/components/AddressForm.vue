@@ -43,7 +43,7 @@
 
     <v-select
       v-model="country"
-      :items="['BE', 'FR', 'US']"
+      :items="['BE', 'FR']"
       label="Pays"
       variant="outlined"
       density="comfortable"
@@ -64,14 +64,6 @@
       required
     ></v-text-field>
 
-    <v-text-field
-      v-model="email"
-      label="Adresse e-mail"
-      type="email"
-      variant="outlined"
-      density="comfortable"
-      required
-    ></v-text-field>
     <div class="address-actions">
       <v-btn type="button" class="checkout-action checkout-action--secondary" variant="text" @click="$emit('back')">Retour</v-btn>
       <v-btn type="submit" class="checkout-action" color="primary" :disabled="postalCodeError !== ''">Continuer</v-btn>
@@ -82,6 +74,7 @@
   
   <script>
 import { paymentService } from '@/services/paymentService';
+import authService from '@/services/authService';
 
 export default {
   data() {
@@ -93,12 +86,15 @@ export default {
       postalCode: '',
       country: 'BE',
       phoneNumber: '',
-      email: '',
       postalCodeError: '',
       shippingCost: null,
       shippingCostError: '',
       shippingRequestId: 0
     };
+  },
+  async mounted() {
+    const user = await authService.getCurrentUser();
+    if (user && user.displayName) this.fullName = user.displayName;
   },
   watch: {
     postalCode: 'maybeEstimateShippingCost',
@@ -167,8 +163,7 @@ export default {
         city: this.city,
         postalCode: this.postalCode,
         country: this.country,
-        phoneNumber: this.phoneNumber,
-        email: this.email
+        phoneNumber: this.phoneNumber
       });
     }
   }

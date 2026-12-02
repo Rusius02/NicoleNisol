@@ -1,6 +1,6 @@
 export function groupBasketItems(items) {
     return items.reduce((acc, item) => {
-      const existing = acc.find(book => book.priceIDFromStripe === item.priceIDFromStripe);
+      const existing = acc.find(book => book.id === item.id);
   
       if (existing) {
         existing.quantity += 1;

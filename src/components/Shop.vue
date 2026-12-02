@@ -25,6 +25,7 @@
       <BookItem
         v-for="(book, index) in books"
         :key="book.id || index"
+        :id="book.id"
         :title="book.title || book.name"
         :description="book.description"
         :cover-image-path="book.coverImageUrl || book.coverImagePath"

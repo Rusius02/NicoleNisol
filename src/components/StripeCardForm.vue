@@ -29,17 +29,21 @@
     },
     methods: {
       async submitPayment() {
+        if (this.loading) return;
         this.loading = true;
-        const { error } = await this.stripe.confirmPayment({
-          elements: this.elements,
-          confirmParams: {
-            return_url: window.location.origin + '/confirmation'
-          }
-        });
-        this.loading = false;
-  
-        if (error) {
-          this.errorMessage = error.message;
+        this.errorMessage = null;
+        try {
+          const { error } = await this.stripe.confirmPayment({
+            elements: this.elements,
+            confirmParams: {
+              return_url: `${window.location.origin}/confirmation`
+            }
+          });
+          if (error) this.errorMessage = error.message;
+        } catch (error) {
+          this.errorMessage = error.message || 'Le paiement n’a pas pu être lancé. Réessayez.';
+        } finally {
+          this.loading = false;
         }
       }
     }

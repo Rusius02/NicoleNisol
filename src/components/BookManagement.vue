@@ -54,7 +54,7 @@
         </v-card-text>
         <v-card-actions>
           <v-btn @click="dialog = false">Annuler</v-btn>
-          <v-btn @click="saveBook">Enregistrer</v-btn>
+          <v-btn color="primary" :loading="saving" @click="saveBook">Enregistrer</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -92,6 +92,7 @@ export default {
       previewImage: null, 
       selectedFile: null, 
       errorMessage: '',
+      saving: false,
     };
   },
   watch: {
@@ -163,6 +164,7 @@ export default {
       return image ? image[1] : '';
     },
     async saveBook() {
+      if (this.saving) return;
       try {
         const bookData = {
           ...this.book,
@@ -170,9 +172,24 @@ export default {
           price: Number(this.book.price),
         };
         if (!bookData.title) throw new Error('Le titre du livre est obligatoire.');
+        if (!(bookData.description || '').trim()) {
+          throw new Error('La description du livre est obligatoire.');
+        }
         if (!Number.isFinite(bookData.price) || bookData.price <= 0) {
           throw new Error('Le prix doit être un nombre positif.');
         }
+        if (!this.editMode && !this.selectedFile) {
+          throw new Error('Ajoutez une image de couverture avant de publier le livre.');
+        }
+        if (this.selectedFile) {
+          if (!this.selectedFile.type.startsWith('image/')) {
+            throw new Error('La couverture doit être un fichier image.');
+          }
+          if (this.selectedFile.size > 5 * 1024 * 1024) {
+            throw new Error('La couverture ne peut pas dépasser 5 Mo.');
+          }
+        }
+        this.saving = true;
         if (this.editMode) {
           await bookService.update(bookData.id, bookData, this.selectedFile);
         } else {
@@ -184,6 +201,8 @@ export default {
       } catch (error) {
         this.errorMessage = error.message || 'Impossible d’enregistrer le livre.';
         console.error('Error saving book:', error);
+      } finally {
+        this.saving = false;
       }
     },
     deleteBook(book) {
